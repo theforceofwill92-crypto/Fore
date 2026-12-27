@@ -1,0 +1,6 @@
+{
+  "name": "Gilded Tour",
+  "description": "Golf and Tennis Tour Commissioner simulator featuring dual-sport tournament engines, broadcast deals, country club venues, unified finances, player morale, and multi-slot JSON saves.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Gilded Tour</string>
+    <string name="app_full_title">Gilded Tour Commissioner</string>
+    <string name="nav_hq">HQ</string>
+    <string name="nav_tour">Tour</string>
+    <string name="nav_clubs">Clubs</string>
+    <string name="nav_finance">Finance</string>
+    <string name="nav_saves">Saves</string>
+    <string name="action_advance_week">Advance Week</string>
+    <string name="action_simulate_event">Simulate</string>
+    <string name="action_inspect">Telemetry</string>
+    <string name="action_upgrade">Upgrade</string>
+    <string name="action_sign_deal">Sign Deal</string>
+    <string name="action_terminate">Terminate</string>
+    <string name="action_save">Save</string>
+    <string name="action_load">Load</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_new_tour">New Tour</string>
+    <string name="action_export_json">Export JSON</string>
+    <string name="action_import_json">Import JSON</string>
+    <string name="action_copy_json">Copy JSON</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="label_treasury">Treasury</string>
+    <string name="label_approval">Approval</string>
+    <string name="label_morale">Morale</string>
+    <string name="label_broadcast">Broadcast</string>
+    <string name="label_net_cashflow">Weekly Net</string>
+    <string name="label_golf">GOLF</string>
+    <string name="label_tennis">TENNIS</string>
+    <string name="label_major">MAJOR</string>
+    <string name="label_decision_required">Board Decision Pending</string>
+    <string name="label_broadcast_wire">Broadcast Wire</string>
+    <string name="label_rankings">Rankings</string>
+    <string name="label_schedule">Schedule</string>
+</resources>
