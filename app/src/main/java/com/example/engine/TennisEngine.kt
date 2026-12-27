@@ -20,7 +20,8 @@ data class TennisSimOutput(
   val updatedTournament: Tournament,
   val updatedPlayers: List<Player>,
   val headline: String,
-  val detail: String
+  val detail: String,
+  val justCompletedCareerGrandSlam: Boolean = false
 )
 
 data class TennisMatchResult(
@@ -376,6 +377,7 @@ object TennisEngine {
       winsMap[m.winnerId] = winsMap.getValue(m.winnerId) + 1
     }
 
+    var completedCareerSlamNow = false
     val updatedPlayers = allPlayers.map { orig ->
       val p = playerById[orig.id] ?: orig
       if (p.id !in participants) return@map p
@@ -398,7 +400,7 @@ object TennisEngine {
       val pts = (activeTourney.winnerPoints * ratio).roundToInt().coerceAtLeast(10)
       val earnings = (activeTourney.purse * purseShare).toLong()
       val isWin = p.id == championId
-      p.copy(
+      val baseUpdated = p.copy(
         seasonPoints = p.seasonPoints + pts,
         seasonEarnings = p.seasonEarnings + earnings,
         careerEarnings = p.careerEarnings + earnings,
@@ -407,6 +409,13 @@ object TennisEngine {
         morale = (p.morale + if (isWin) 8 else if (wins >= 2) 3 else -2).coerceIn(20, 100),
         recentForm = (p.recentForm + if (isWin) 3 else if (wins >= 2) 1 else -1).coerceIn(-10, 10)
       )
+      if (isWin && activeTourney.tier == EventTier.MAJOR_SLAM) {
+        val legOut = LegacyShowcaseEngine.recordMajorLegWin(baseUpdated, activeTourney)
+        if (legOut.completedCareerGrandSlamNow) completedCareerSlamNow = true
+        legOut.updatedPlayer
+      } else {
+        baseUpdated
+      }
     }
 
     val scoreSummary = finalMatch.sets.joinToString(" ") { it.formatted() }
@@ -422,7 +431,8 @@ object TennisEngine {
       ),
       updatedPlayers = updatedPlayers,
       headline = "$championName triumphs at ${activeTourney.name} ($scoreSummary)",
-      detail = "Beat $runnerUpName on ${activeTourney.tennisSurface.label} in ${finalMatch.durationMinutes} min (Aces ${finalMatch.acesA}-${finalMatch.acesB})."
+      detail = "Beat $runnerUpName on ${activeTourney.tennisSurface.label} in ${finalMatch.durationMinutes} min (Aces ${finalMatch.acesA}-${finalMatch.acesB}).",
+      justCompletedCareerGrandSlam = completedCareerSlamNow
     )
   }
 

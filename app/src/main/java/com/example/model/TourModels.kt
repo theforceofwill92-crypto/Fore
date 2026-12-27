@@ -188,7 +188,9 @@ data class Player(
   val suspendedWeeksRemaining: Int = 0,
   val onRivalTour: Boolean = false,
   val bannedFromMajors: Boolean = false,
-  val reentryFineDue: Long = 0L
+  val reentryFineDue: Long = 0L,
+  val wonMajorLegs: List<MajorLegKey> = emptyList(),
+  val majorLegWinCounts: Map<String, Int> = emptyMap()
 ) {
   val rankDelta: Int
     get() = previousWorldRank - worldRank
@@ -403,7 +405,8 @@ data class Tournament(
   val charterGateMultiplier: Double = 1.0,
   val charterTvRatingPenalty: Int = 0,
   val charterRelocated: Boolean = false,
-  val windowCollisionPenalty: Int = 0
+  val windowCollisionPenalty: Int = 0,
+  val majorLegKey: MajorLegKey? = null
 )
 
 data class DecisionOption(
@@ -964,6 +967,8 @@ data class GameState(
   val congressConvenedYear: Int = 0,
   val rivalTour: RivalTourState = RivalTourState(),
   val pendingRivalOffers: List<RivalContractOffer> = emptyList(),
+  val hallOfFamePlaques: List<HallOfFamePlaque> = emptyList(),
+  val pendingChampionReveal: ChampionshipRevealPayload? = null,
   val newsFeed: List<NewsItem> = emptyList(),
   val ledger: List<WeeklyFinanceEntry> = emptyList(),
   val treasuryHistory: List<Double> = emptyList(),
@@ -971,7 +976,7 @@ data class GameState(
   val seasonArchive: List<SeasonSnapshot> = emptyList(),
   val auditLog: List<String> = emptyList(),
   val lastSavedTimestamp: Long = System.currentTimeMillis(),
-  val saveVersion: Int = 11
+  val saveVersion: Int = 12
 ) {
   val averageMorale: Int
     get() = if (players.isEmpty()) 0 else players.map { it.morale }.average().toInt()
@@ -1061,6 +1066,57 @@ data class SaveStatusSnapshot(
   val slotId: String? = null,
   val message: String = "Ready",
   val updatedAt: Long = 0L
+)
+
+enum class MajorLegKey(val sport: SportType, val shortCode: String, val defaultLabel: String) {
+  GOLF_M1(SportType.GOLF, "M1", "Magnolia Masters"),
+  GOLF_M2(SportType.GOLF, "M2", "Magnolia Ladies Open"),
+  GOLF_M3(SportType.GOLF, "M3", "The Open"),
+  GOLF_M4(SportType.GOLF, "M4", "Valhalla Major"),
+  TENNIS_S1(SportType.TENNIS, "S1", "Southern Crown"),
+  TENNIS_S2(SportType.TENNIS, "S2", "Roland Parc"),
+  TENNIS_S3(SportType.TENNIS, "S3", "All-England"),
+  TENNIS_S4(SportType.TENNIS, "S4", "Meridian Open");
+
+  companion object {
+    fun legsForSport(sport: SportType): List<MajorLegKey> =
+      entries.filter { it.sport == sport }
+  }
+}
+
+data class HallOfFamePlaque(
+  val id: String,
+  val playerId: String,
+  val inductedYear: Int,
+  val sport: SportType,
+  val division: TourDivision,
+  val careerEarnings: Long,
+  val majorsWon: Int,
+  val weeksAtNumberOne: Int,
+  val wonMajorLegs: List<MajorLegKey> = emptyList(),
+  val completedCareerGrandSlam: Boolean = false,
+  val signatureBrandId: String? = null,
+  val signatureRivalId: String? = null,
+  val signatureRivalHeat: Int = 0,
+  val topTeamCupPartnerId: String? = null,
+  val inductionCitation: String = ""
+)
+
+data class ChampionshipRevealPayload(
+  val id: String,
+  val tournamentId: String,
+  val tournamentName: String,
+  val sport: SportType,
+  val tier: EventTier,
+  val winnerName: String,
+  val winnerCountry: String,
+  val winningScoreText: String,
+  val prizeMoney: Long,
+  val completedCareerGrandSlam: Boolean = false,
+  val winningSide: TeamSide? = null,
+  val rivalryHeadline: String? = null,
+  val endorsedBrandName: String? = null,
+  val isInductionReplay: Boolean = false
 )
 
 data class SaveSlotMeta(

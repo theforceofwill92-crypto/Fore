@@ -20,7 +20,8 @@ data class GolfSimOutput(
   val updatedTournament: Tournament,
   val updatedPlayers: List<Player>,
   val headline: String,
-  val detail: String
+  val detail: String,
+  val justCompletedCareerGrandSlam: Boolean = false
 )
 
 object GolfEngine {
@@ -263,6 +264,7 @@ object GolfEngine {
     val cutCount = finalLeaderboard.count { !it.madeCut }
     val resById = finalLeaderboard.associateBy { it.playerId }
 
+    var completedCareerSlamNow = false
     val updatedPlayers = allPlayers.map { player ->
       val res = resById[player.id] ?: return@map player
       val isWin = res.position == 1
@@ -273,7 +275,7 @@ object GolfEngine {
         !res.madeCut -> -4
         else -> 0
       }
-      player.copy(
+      val baseUpdated = player.copy(
         seasonPoints = player.seasonPoints + res.pointsAwarded,
         seasonEarnings = player.seasonEarnings + res.earnings,
         careerEarnings = player.careerEarnings + res.earnings,
@@ -284,6 +286,13 @@ object GolfEngine {
         fatigue = (player.fatigue + fatigueGain).coerceIn(0, 100),
         recentForm = (player.recentForm + if (res.position <= 3) 2 else if (!res.madeCut) -2 else 0).coerceIn(-10, 10)
       )
+      if (isWin && initialized.tier == com.example.model.EventTier.MAJOR_SLAM) {
+        val legOut = LegacyShowcaseEngine.recordMajorLegWin(baseUpdated, initialized)
+        if (legOut.completedCareerGrandSlamNow) completedCareerSlamNow = true
+        legOut.updatedPlayer
+      } else {
+        baseUpdated
+      }
     }
 
     val parLabel = formatToPar(champion.toPar)
@@ -302,7 +311,8 @@ object GolfEngine {
       ),
       updatedPlayers = updatedPlayers,
       headline = "${champion.playerName} captures ${initialized.name} at $parLabel$playoffSuffix",
-      detail = "Shot ${champion.totalStrokes} (${initialized.weatherLabel}) ahead of ${runnerUp?.playerName ?: "the field"}. $cutNote"
+      detail = "Shot ${champion.totalStrokes} (${initialized.weatherLabel}) ahead of ${runnerUp?.playerName ?: "the field"}. $cutNote",
+      justCompletedCareerGrandSlam = completedCareerSlamNow
     )
   }
 
@@ -550,20 +560,29 @@ object GolfEngine {
     }.sortedWith(compareBy<GolfPlayerResult> { it.position }.thenByDescending { it.matchPlayWins })
 
     val resById = leaderboard.associateBy { it.playerId }
+    var completedCareerSlamNow = false
     val updatedPlayers = allPlayers.map { player ->
       val res = resById[player.id] ?: return@map player
       val isWin = res.playerId == champion.id
       val fGain = 3 + res.matchPlayWins * 2
-      player.copy(
+      val baseUpdated = player.copy(
         seasonPoints = player.seasonPoints + res.pointsAwarded,
         seasonEarnings = player.seasonEarnings + res.earnings,
         careerEarnings = player.careerEarnings + res.earnings,
         seasonWins = player.seasonWins + if (isWin) 1 else 0,
+        majorsWon = player.majorsWon + if (isWin && tournament.tier == com.example.model.EventTier.MAJOR_SLAM) 1 else 0,
         morale = (player.morale + if (isWin) 7 else if (res.matchPlayWins >= 2) 3 else -1).coerceIn(20, 100),
         stamina = (player.stamina - fGain).coerceIn(30, 100),
         fatigue = (player.fatigue + fGain).coerceIn(0, 100),
         recentForm = (player.recentForm + if (isWin) 3 else if (res.matchPlayWins >= 2) 1 else 0).coerceIn(-10, 10)
       )
+      if (isWin && tournament.tier == com.example.model.EventTier.MAJOR_SLAM) {
+        val legOut = LegacyShowcaseEngine.recordMajorLegWin(baseUpdated, tournament)
+        if (legOut.completedCareerGrandSlamNow) completedCareerSlamNow = true
+        legOut.updatedPlayer
+      } else {
+        baseUpdated
+      }
     }
 
     return GolfSimOutput(
@@ -578,7 +597,8 @@ object GolfEngine {
       ),
       updatedPlayers = updatedPlayers,
       headline = "${champion.name} wins ${tournament.name} (${finalBout?.resultLabel ?: "1UP"})",
-      detail = "Outlasted ${runnerUpName ?: "a loaded bracket"} in match play at ${venue.name}."
+      detail = "Outlasted ${runnerUpName ?: "a loaded bracket"} in match play at ${venue.name}.",
+      justCompletedCareerGrandSlam = completedCareerSlamNow
     )
   }
 

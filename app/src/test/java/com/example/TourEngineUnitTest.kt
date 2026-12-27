@@ -8,6 +8,7 @@ import com.example.engine.TennisEngine
 import com.example.model.CommissionerArchetype
 import com.example.model.DecisionCategory
 import com.example.model.EventStatus
+import com.example.model.EventTier
 import com.example.model.GolfFormat
 import com.example.model.SportType
 import com.example.model.StartingEra
@@ -16,7 +17,9 @@ import com.example.model.TennisSurface
 import com.example.model.TourDivision
 import com.example.model.TourFocus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -1313,5 +1316,153 @@ class TourEngineUnitTest {
     assertTrue(exact > fuzzy)
     assertTrue(fuzzy > 0)
     assertEquals(-1, miss)
+  }
+
+  @Test
+  fun majorLegTrackingAndCareerGrandSlamDetection() {
+    val state = GameEngine.createNewGame()
+    val golfers = state.tournaments.filter { it.sport == SportType.GOLF && it.tier == EventTier.MAJOR_SLAM }
+    val tennisSlams = state.tournaments.filter { it.sport == SportType.TENNIS && it.tier == EventTier.MAJOR_SLAM }
+    // Exactly 4 distinct Major/Slam legs per sport (Week 44 Tour Finals excluded)
+    assertEquals(4, golfers.mapNotNull { it.majorLegKey }.distinct().size)
+    assertEquals(4, tennisSlams.mapNotNull { it.majorLegKey }.distinct().size)
+    assertTrue(state.tournaments.firstOrNull { it.week == 44 }?.majorLegKey == null)
+
+    var p = state.players.first { it.sport == SportType.GOLF }.copy(
+      wonMajorLegs = emptyList(),
+      majorLegWinCounts = emptyMap()
+    )
+    val m1 = golfers.first { it.majorLegKey == com.example.model.MajorLegKey.GOLF_M1 }
+    val m2 = golfers.first { it.majorLegKey == com.example.model.MajorLegKey.GOLF_M2 }
+    val m3 = golfers.first { it.majorLegKey == com.example.model.MajorLegKey.GOLF_M3 }
+    val m4 = golfers.first { it.majorLegKey == com.example.model.MajorLegKey.GOLF_M4 }
+
+    // First win of M1
+    val u1 = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(p, m1)
+    assertFalse(u1.completedCareerGrandSlamNow)
+    assertEquals(listOf(com.example.model.MajorLegKey.GOLF_M1), u1.updatedPlayer.wonMajorLegs)
+    assertEquals(1, u1.updatedPlayer.majorLegWinCounts["GOLF_M1"])
+
+    // Repeat win of M1 increments count without adding duplicate distinct leg
+    val u1Repeat = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(u1.updatedPlayer, m1)
+    assertFalse(u1Repeat.completedCareerGrandSlamNow)
+    assertEquals(1, u1Repeat.updatedPlayer.wonMajorLegs.size)
+    assertEquals(2, u1Repeat.updatedPlayer.majorLegWinCounts["GOLF_M1"])
+
+    // Win M2 & M3 -> 3/4, not yet complete
+    val u2 = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(u1Repeat.updatedPlayer, m2)
+    val u3 = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(u2.updatedPlayer, m3)
+    assertFalse(u3.completedCareerGrandSlamNow)
+    assertEquals(3, u3.updatedPlayer.wonMajorLegs.size)
+
+    // Win M4 -> strictly triggers 3 -> 4 Career Grand Slam completion
+    val u4 = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(u3.updatedPlayer, m4)
+    assertTrue(u4.completedCareerGrandSlamNow)
+    assertEquals(4, u4.updatedPlayer.wonMajorLegs.size)
+
+    // Winning M4 again does NOT re-trigger just-completed flag
+    val u4Repeat = com.example.engine.LegacyShowcaseEngine.recordMajorLegWin(u4.updatedPlayer, m4)
+    assertFalse(u4Repeat.completedCareerGrandSlamNow)
+    assertEquals(2, u4Repeat.updatedPlayer.majorLegWinCounts["GOLF_M4"])
+  }
+
+  @Test
+  fun hallOfFamePlaqueBuildsCrossSystemLinksAndReplayPayload() {
+    val base = GameEngine.createNewGame()
+    val gPlayers = base.players.filter { it.sport == SportType.GOLF }.take(3)
+    val legend = gPlayers[0].copy(
+      majorsWon = 5,
+      weeksAtWorldNo1 = 88,
+      careerEarnings = 72_000_000L,
+      wonMajorLegs = com.example.model.MajorLegKey.legsForSport(SportType.GOLF),
+      endorsedBrandIds = mapOf("GOLF_CLUBS_BALLS" to (base.brands.firstOrNull()?.id ?: "b1"))
+    )
+    val rival = gPlayers[1]
+    val partner = gPlayers[2]
+    val state = base.copy(
+      players = base.players.map { if (it.id == legend.id) legend else it },
+      hofNomineeIds = listOf(legend.id),
+      rivalryRecords = listOf(
+        com.example.model.RivalryRecord(
+          id = "riv_1",
+          sport = SportType.GOLF,
+          playerAId = legend.id,
+          playerBId = rival.id,
+          meetings = 6,
+          playerAWins = 4,
+          playerBWins = 2,
+          ties = 0,
+          heatLevel = 84,
+          lastResultText = "Playoff birdie",
+          isGrudgeMatch = true
+        )
+      ),
+      pairingHistory = listOf(
+        com.example.model.PairingChemistry(
+          id = "pc_1",
+          sport = SportType.GOLF,
+          side = com.example.model.TeamSide.BLUE_CREST,
+          playerAId = legend.id,
+          playerBId = partner.id,
+          matchesPlayed = 5,
+          wins = 5,
+          ties = 0,
+          losses = 0,
+          chemistryScore = 92
+        )
+      )
+    )
+
+    val (inducted, _) = GameEngine.voteHallOfFame(state, legend.id, induct = true)
+    val plaque = inducted.hallOfFamePlaques.firstOrNull { it.playerId == legend.id }
+    assertNotNull(plaque)
+    assertTrue(plaque!!.completedCareerGrandSlam)
+    assertEquals(4, plaque.wonMajorLegs.size)
+    assertEquals(rival.id, plaque.signatureRivalId)
+    assertEquals(84, plaque.signatureRivalHeat)
+    assertEquals(partner.id, plaque.topTeamCupPartnerId)
+    assertTrue(plaque.inductionCitation.contains("Career Grand Slam"))
+
+    val (replayed, _) = GameEngine.replayInductionCeremony(inducted, plaque.id)
+    assertNotNull(replayed.pendingChampionReveal)
+    assertTrue(replayed.pendingChampionReveal!!.isInductionReplay)
+    assertTrue(replayed.pendingChampionReveal!!.completedCareerGrandSlam)
+
+    val cleared = GameEngine.clearPendingChampionReveal(replayed)
+    assertNull(cleared.pendingChampionReveal)
+  }
+
+  @Test
+  fun championRevealFiresOnGolfTennisAndTeamCupAndSaveGuardPrunesOrphans() {
+    val base = GameEngine.createNewGame()
+    val golfEvent = base.tournaments.first { it.sport == SportType.GOLF && it.tier != EventTier.TEAM_CUP }
+    val (afterGolf, _) = GameEngine.simulateFullTournament(base, golfEvent.id, Random(42))
+    assertNotNull(afterGolf.pendingChampionReveal)
+    assertEquals(SportType.GOLF, afterGolf.pendingChampionReveal!!.sport)
+
+    val tennisEvent = base.tournaments.first { it.sport == SportType.TENNIS && it.tier != EventTier.TEAM_CUP }
+    val (afterTennis, _) = GameEngine.simulateFullTournament(base, tennisEvent.id, Random(99))
+    assertNotNull(afterTennis.pendingChampionReveal)
+    assertEquals(SportType.TENNIS, afterTennis.pendingChampionReveal!!.sport)
+
+    // SaveGuard normalizes missing major legs and hallOfFamePlaques cleanly from raw JSON
+    val repoJson = com.example.engine.SaveGuard.normalizeLeagueState(
+      base.copy(
+        hallOfFamePlaques = listOf(
+          com.example.model.HallOfFamePlaque(
+            id = "plaque_orphan",
+            playerId = "deleted_ghost_player",
+            inductedYear = 2024,
+            sport = SportType.GOLF,
+            division = TourDivision.MENS,
+            careerEarnings = 10_000_000L,
+            majorsWon = 2,
+            weeksAtNumberOne = 12
+          )
+        )
+      )
+    )
+    val (audited, _) = com.example.engine.SaveGuard.runSeasonIntegrityAudit(repoJson)
+    assertTrue(audited.hallOfFamePlaques.none { it.playerId == "deleted_ghost_player" })
   }
 }

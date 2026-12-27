@@ -40,6 +40,7 @@ object SaveGuard {
     "scheduledCrossovers",
     "openIntegrityCases",
     "pendingRivalOffers",
+    "hallOfFamePlaques",
     "newsFeed",
     "ledger",
     "treasuryHistory",
@@ -156,6 +157,8 @@ object SaveGuard {
         if (p["onRivalTour"] !is Boolean) p["onRivalTour"] = false
         if (p["bannedFromMajors"] !is Boolean) p["bannedFromMajors"] = false
         if (p["reentryFineDue"] !is Number) p["reentryFineDue"] = 0L
+        if (p["wonMajorLegs"] !is List<*>) p["wonMajorLegs"] = emptyList<String>()
+        if (p["majorLegWinCounts"] !is Map<*, *>) p["majorLegWinCounts"] = emptyMap<String, Int>()
         p
       }
     }
@@ -213,22 +216,23 @@ object SaveGuard {
     val withMedia = BroadcastCrossoverEngine.ensureMediaHydrated(withBrands)
     val withGov = GovernanceIntegrityEngine.ensureGovernanceHydrated(withMedia)
     val withRival = RivalTourEngine.ensureRivalHydrated(withGov)
+    val withPlaques = LegacyShowcaseEngine.ensurePlaquesHydrated(withRival)
 
-    val validTournamentIds = withRival.tournaments.map { it.id }.toSet()
-    val safeTeamCup = withRival.activeTeamCup?.takeIf { it.tournamentId in validTournamentIds }
-    val maxW = withRival.maxWeeks.coerceAtLeast(1)
+    val validTournamentIds = withPlaques.tournaments.map { it.id }.toSet()
+    val safeTeamCup = withPlaques.activeTeamCup?.takeIf { it.tournamentId in validTournamentIds }
+    val maxW = withPlaques.maxWeeks.coerceAtLeast(1)
 
-    return withRival.copy(
-      tourName = withRival.tourName.ifBlank { "Gilded Tour" },
-      commissionerName = withRival.commissionerName.ifBlank { "Director Vance" },
+    return withPlaques.copy(
+      tourName = withPlaques.tourName.ifBlank { "Gilded Tour" },
+      commissionerName = withPlaques.commissionerName.ifBlank { "Director Vance" },
       maxWeeks = maxW,
-      currentWeek = withRival.currentWeek.coerceIn(1, maxW),
-      commissionerApproval = withRival.commissionerApproval.coerceIn(0, 100),
-      tourPrestige = withRival.tourPrestige.coerceIn(0, 100),
-      lastSeasonMajorRatingAvg = withRival.lastSeasonMajorRatingAvg.coerceIn(0, 100),
+      currentWeek = withPlaques.currentWeek.coerceIn(1, maxW),
+      commissionerApproval = withPlaques.commissionerApproval.coerceIn(0, 100),
+      tourPrestige = withPlaques.tourPrestige.coerceIn(0, 100),
+      lastSeasonMajorRatingAvg = withPlaques.lastSeasonMajorRatingAvg.coerceIn(0, 100),
       activeTeamCup = safeTeamCup,
-      auditLog = withRival.auditLog.take(12),
-      saveVersion = maxOf(withRival.saveVersion, 11)
+      auditLog = withPlaques.auditLog.take(12),
+      saveVersion = maxOf(withPlaques.saveVersion, 12)
     )
   }
 
@@ -520,6 +524,22 @@ object SaveGuard {
     val cleanRivalOffers = state.pendingRivalOffers.filter { it.playerId in validPlayerIds }
     orphansPruned += (state.pendingRivalOffers.size - cleanRivalOffers.size)
 
+    val cleanPlaques = state.hallOfFamePlaques
+      .filter { it.playerId in validPlayerIds }
+      .map { pl ->
+        val safeRival = pl.signatureRivalId?.takeIf { it in validPlayerIds }
+        val safePartner = pl.topTeamCupPartnerId?.takeIf { it in validPlayerIds }
+        if (pl.signatureRivalId != null && safeRival == null) orphansPruned++
+        if (pl.topTeamCupPartnerId != null && safePartner == null) orphansPruned++
+        pl.copy(
+          signatureRivalId = safeRival,
+          topTeamCupPartnerId = safePartner,
+          signatureRivalHeat = clampInt(pl.signatureRivalHeat, 0, 100),
+          wonMajorLegs = pl.wonMajorLegs.filter { it.sport == pl.sport }.distinct()
+        )
+      }
+    orphansPruned += (state.hallOfFamePlaques.size - cleanPlaques.size)
+
     val cleanRulebook = state.rulebook.mapValues { (_, r) ->
       r.copy(
         playerBlocSupport = clampInt(r.playerBlocSupport, 0, 100),
@@ -572,6 +592,7 @@ object SaveGuard {
       openIntegrityCases = cleanIntegrityCases,
       rivalTour = cleanRivalTour,
       pendingRivalOffers = cleanRivalOffers,
+      hallOfFamePlaques = cleanPlaques,
       rulebook = cleanRulebook,
       activeTeamCup = cleanTeamCup,
       commissionerApproval = approval,

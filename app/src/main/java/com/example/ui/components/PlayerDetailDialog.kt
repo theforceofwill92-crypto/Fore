@@ -40,18 +40,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.engine.FinanceEngine
+import com.example.model.MajorLegKey
 import com.example.model.Player
 import com.example.model.SponsorBrand
 import com.example.model.SportType
+import com.example.model.Tournament
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.AugustaEmerald
 import com.example.ui.theme.ChampionshipGold
@@ -69,6 +73,7 @@ import kotlin.math.sin
 @Composable
 fun PlayerDetailDialog(
   player: Player,
+  tournaments: List<Tournament> = emptyList(),
   endorsedBrands: List<SponsorBrand> = emptyList(),
   activeTourDealBrandIds: Set<String> = emptySet(),
   topPartnerSummary: String? = null,
@@ -290,6 +295,13 @@ fun PlayerDetailDialog(
             }
           }
 
+          // Career Grand Slam Live Leg Tracker
+          CareerGrandSlamTrackerCard(
+            player = player,
+            tournaments = tournaments,
+            accentColor = accent
+          )
+
           // Attribute Radar Chart
           if (radarStats.size >= 5) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -504,5 +516,182 @@ private fun MiniStat(label: String, value: String) {
       ),
       color = MaterialTheme.colorScheme.onSurface
     )
+  }
+}
+
+@Composable
+private fun CareerGrandSlamTrackerCard(
+  player: Player,
+  tournaments: List<Tournament>,
+  accentColor: Color
+) {
+  val legs = MajorLegKey.legsForSport(player.sport)
+  val wonDistinct = player.wonMajorLegs.filter { it.sport == player.sport }.toSet()
+  val wonCount = wonDistinct.size
+  val missingLegs = legs.filter { it !in wonDistinct }
+  val statusLabel = when (wonCount) {
+    4 -> "4 / 4 — CAREER GRAND SLAM"
+    3 -> "3 / 4 — 1 LEG AWAY"
+    else -> "$wonCount / 4 LEGS"
+  }
+  val statusColor = when (wonCount) {
+    4 -> ChampionshipGold
+    3 -> Color(0xFFD97706)
+    else -> accentColor
+  }
+
+  Surface(
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("career_grand_slam_tracker"),
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(
+      width = if (wonCount == 4) 1.5.dp else 1.dp,
+      color = if (wonCount >= 3) ChampionshipGold else MaterialTheme.colorScheme.outlineVariant
+    )
+  ) {
+    Column(
+      modifier = Modifier.padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "CAREER GRAND SLAM",
+          style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = JetBrainsMonoFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp
+          ),
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+          shape = RoundedCornerShape(999.dp),
+          color = statusColor.copy(alpha = 0.14f),
+          border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.55f))
+        ) {
+          Text(
+            text = statusLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontFamily = JetBrainsMonoFamily,
+              fontFeatureSettings = "tnum",
+              fontWeight = FontWeight.Bold,
+              fontSize = 9.sp
+            ),
+            color = statusColor,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        legs.forEach { leg ->
+          val winCount = player.majorLegWinCounts[leg.name] ?: if (leg in wonDistinct) 1 else 0
+          val won = leg in wonDistinct || winCount > 0
+          val matchEvent = tournaments.firstOrNull { it.majorLegKey == leg }
+          val shortName = (matchEvent?.name ?: leg.defaultLabel)
+            .replace("Championships", "Champ")
+            .replace("Championship", "Champ")
+            .replace("Magnolia National ", "")
+            .replace("The Open at ", "The Open ")
+          val dashedBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(10.dp))
+              .background(
+                if (won) ChampionshipGold.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+              )
+              .testTag("slam_leg_${leg.name}")
+          ) {
+            if (!won) {
+              Canvas(modifier = Modifier.matchParentSize()) {
+                drawRoundRect(
+                  color = dashedBorder,
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                  style = Stroke(
+                    width = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                  )
+                )
+              }
+            }
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.EmojiEvents,
+                  contentDescription = leg.defaultLabel,
+                  tint = if (won) ChampionshipGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                  modifier = Modifier.size(13.dp)
+                )
+                if (winCount > 1) {
+                  Text(
+                    text = "x$winCount",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontFamily = JetBrainsMonoFamily,
+                      fontFeatureSettings = "tnum",
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 9.sp
+                    ),
+                    color = ChampionshipGold
+                  )
+                }
+              }
+              Text(
+                text = leg.shortCode,
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontFamily = JetBrainsMonoFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 10.sp
+                ),
+                color = if (won) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+              )
+              Text(
+                text = if (won) shortName else "NEEDED",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontSize = 8.sp,
+                  fontWeight = if (won) FontWeight.Medium else FontWeight.Bold
+                ),
+                color = if (won) MaterialTheme.colorScheme.onSurfaceVariant else dashedBorder,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+              )
+            }
+          }
+        }
+      }
+
+      if (wonCount == 3 && missingLegs.size == 1) {
+        val needed = missingLegs.first()
+        val calEvent = tournaments.firstOrNull { it.majorLegKey == needed }
+        val eventName = calEvent?.name ?: needed.defaultLabel
+        val weekSuffix = calEvent?.let { " (Week ${it.week})" } ?: ""
+        Text(
+          text = "Missing leg: $eventName$weekSuffix — win to complete the Career Grand Slam.",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = Color(0xFFD97706),
+          modifier = Modifier.testTag("slam_missing_callout")
+        )
+      }
+    }
   }
 }

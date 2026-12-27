@@ -50,12 +50,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.engine.FinanceEngine
 import com.example.model.GameState
+import com.example.model.HallOfFamePlaque
 import com.example.model.Player
 import com.example.model.SaveSlotMeta
 import com.example.model.SeasonSnapshot
+import com.example.model.SponsorBrand
 import com.example.model.SportType
 import com.example.model.TeamCupPlayerCareer
 import com.example.model.TeamCupUndefeatedDuo
+import com.example.ui.components.HallOfFameWingView
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TeamCupHallOfFamePanel
 import com.example.ui.theme.AugustaEmerald
@@ -72,6 +75,7 @@ fun LegacyArchiveScreen(
   slots: List<SaveSlotMeta>,
   onOpenPlayer: (String) -> Unit,
   onVoteHallOfFame: (String, Boolean) -> Unit,
+  onReplayInduction: (String) -> Unit = {},
   onOpenDebugDrawer: () -> Unit,
   onSaveToSlot: (String) -> Unit,
   onLoadFromSlot: (String) -> Unit,
@@ -192,6 +196,8 @@ fun LegacyArchiveScreen(
       )
       1 -> HallOfFameTab(
         allPlayers = state.players,
+        brands = state.brands,
+        plaques = state.hallOfFamePlaques,
         nominees = nominees,
         inducted = inducted,
         careerLedger = state.teamCupCareerLedger,
@@ -199,6 +205,7 @@ fun LegacyArchiveScreen(
         peakStreakNotes = state.teamCupPeakStreakNotes,
         onOpenPlayer = onOpenPlayer,
         onVoteHallOfFame = onVoteHallOfFame,
+        onReplayInduction = onReplayInduction,
         contentPadding = contentPadding
       )
       else -> SavesScreen(
@@ -419,6 +426,8 @@ private fun RecordsTab(
 @Composable
 private fun HallOfFameTab(
   allPlayers: List<Player>,
+  brands: List<SponsorBrand>,
+  plaques: List<HallOfFamePlaque>,
   nominees: List<Player>,
   inducted: List<Player>,
   careerLedger: List<TeamCupPlayerCareer>,
@@ -426,9 +435,10 @@ private fun HallOfFameTab(
   peakStreakNotes: List<String>,
   onOpenPlayer: (String) -> Unit,
   onVoteHallOfFame: (String, Boolean) -> Unit,
+  onReplayInduction: (String) -> Unit,
   contentPadding: PaddingValues
 ) {
-  var hofMode by remember { mutableIntStateOf(0) } // 0 = Legends Ballot, 1 = Team Cup HOF
+  var hofMode by remember { mutableIntStateOf(0) } // 0 = Showcase Wing, 1 = Ballot, 2 = Team Cup HOF
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -450,9 +460,10 @@ private fun HallOfFameTab(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
       ) {
         listOf(
-          "Legends Ballot" to (if (nominees.isNotEmpty()) " (${nominees.size})" else ""),
-          "Team Cup HOF" to (if (careerLedger.isNotEmpty()) " (${careerLedger.size})" else "")
-        ).forEachIndexed { idx, (label, badge) ->
+          Triple("Wing", if (plaques.isNotEmpty()) " (${plaques.size})" else "", "hof_mode_wing"),
+          Triple("Ballot", if (nominees.isNotEmpty()) " (${nominees.size})" else "", "hof_mode_ballot"),
+          Triple("Cup HOF", if (careerLedger.isNotEmpty()) " (${careerLedger.size})" else "", "hof_mode_teamcup")
+        ).forEachIndexed { idx, (label, badge, tag) ->
           val active = hofMode == idx
           Box(
             modifier = Modifier
@@ -460,7 +471,7 @@ private fun HallOfFameTab(
               .heightIn(min = 48.dp)
               .clip(RoundedCornerShape(8.dp))
               .background(if (active) ChampionshipGold else Color.Transparent)
-              .testTag(if (idx == 0) "hof_mode_ballot" else "hof_mode_teamcup")
+              .testTag(tag)
               .clickable { hofMode = idx },
             contentAlignment = Alignment.Center
           ) {
@@ -477,7 +488,20 @@ private fun HallOfFameTab(
       }
     }
 
-    if (hofMode == 1) {
+    if (hofMode == 0) {
+      item {
+        HallOfFameWingView(
+          plaques = plaques,
+          players = allPlayers,
+          brands = brands,
+          onOpenPlayer = onOpenPlayer,
+          onReplayCeremony = onReplayInduction
+        )
+      }
+      return@LazyColumn
+    }
+
+    if (hofMode == 2) {
       item {
         TeamCupHallOfFamePanel(
           players = allPlayers,

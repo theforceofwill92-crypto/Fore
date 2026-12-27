@@ -3,6 +3,7 @@ package com.example.data
 import com.example.model.EventStatus
 import com.example.model.EventTier
 import com.example.model.GolfFormat
+import com.example.model.MajorLegKey
 import com.example.model.SportType
 import com.example.model.TennisFormat
 import com.example.model.TennisSurface
@@ -15,7 +16,8 @@ object InitialCalendarData {
     Tournament(
       "t_${seasonYear}_w1_t", "Southern Crown Slam", 1, SportType.TENNIS, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_harbour_crown", 6_200_000L, 2000, EventStatus.ACTIVE,
-      tennisSurface = TennisSurface.HARD, tennisFormat = TennisFormat.BEST_OF_5
+      tennisSurface = TennisSurface.HARD, tennisFormat = TennisFormat.BEST_OF_5,
+      majorLegKey = MajorLegKey.TENNIS_S1
     ),
     Tournament(
       "t_${seasonYear}_w3_g", "Sonoran Desert Open", 3, SportType.GOLF, TourDivision.COMBINED,
@@ -46,7 +48,8 @@ object InitialCalendarData {
       "t_${seasonYear}_w13_g", "Magnolia National Masters", 13, SportType.GOLF, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_magnolia", 7_500_000L, 2000,
       golfFormat = GolfFormat.STROKE_PLAY, enableCut = true,
-      holePars = listOf(4, 5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 3, 5, 4, 5, 3, 4, 4)
+      holePars = listOf(4, 5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 3, 5, 4, 5, 3, 4, 4),
+      majorLegKey = MajorLegKey.GOLF_M1
     ),
     Tournament(
       "t_${seasonYear}_w15_t", "Monte Carlo Clay Masters", 15, SportType.TENNIS, TourDivision.MENS,
@@ -66,12 +69,14 @@ object InitialCalendarData {
     Tournament(
       "t_${seasonYear}_w21_t", "Roland Parc Slam", 21, SportType.TENNIS, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_roland", 6_800_000L, 2000,
-      tennisSurface = TennisSurface.CLAY, tennisFormat = TennisFormat.BEST_OF_5
+      tennisSurface = TennisSurface.CLAY, tennisFormat = TennisFormat.BEST_OF_5,
+      majorLegKey = MajorLegKey.TENNIS_S2
     ),
     Tournament(
       "t_${seasonYear}_w23_g", "The Magnolia Ladies Open", 23, SportType.GOLF, TourDivision.WOMENS,
       EventTier.MAJOR_SLAM, "v_pebble", 6_000_000L, 2000,
-      golfFormat = GolfFormat.STROKE_PLAY, enableCut = true
+      golfFormat = GolfFormat.STROKE_PLAY, enableCut = true,
+      majorLegKey = MajorLegKey.GOLF_M2
     ),
     Tournament(
       "t_${seasonYear}_w25_t", "London Lawn Warm-Up", 25, SportType.TENNIS, TourDivision.COMBINED,
@@ -81,13 +86,15 @@ object InitialCalendarData {
     Tournament(
       "t_${seasonYear}_w27_t", "All-England Championships", 27, SportType.TENNIS, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_allengland", 7_200_000L, 2000,
-      tennisSurface = TennisSurface.GRASS, tennisFormat = TennisFormat.BEST_OF_5
+      tennisSurface = TennisSurface.GRASS, tennisFormat = TennisFormat.BEST_OF_5,
+      majorLegKey = MajorLegKey.TENNIS_S3
     ),
     Tournament(
       "t_${seasonYear}_w29_g", "The Open at St. Andrews", 29, SportType.GOLF, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_standrews", 7_400_000L, 2000,
       golfFormat = GolfFormat.STROKE_PLAY, enableCut = true,
-      holePars = listOf(4, 4, 4, 4, 5, 4, 4, 3, 4, 4, 3, 4, 4, 5, 4, 4, 4, 4)
+      holePars = listOf(4, 4, 4, 4, 5, 4, 4, 3, 4, 4, 3, 4, 4, 5, 4, 4, 4, 4),
+      majorLegKey = MajorLegKey.GOLF_M3
     ),
     Tournament(
       "t_${seasonYear}_w31_g", "Muirfield Links Cup", 31, SportType.GOLF, TourDivision.COMBINED,
@@ -102,12 +109,14 @@ object InitialCalendarData {
     Tournament(
       "t_${seasonYear}_w35_t", "Meridian Open Slam", 35, SportType.TENNIS, TourDivision.COMBINED,
       EventTier.MAJOR_SLAM, "v_meridian", 7_500_000L, 2000,
-      tennisSurface = TennisSurface.HARD, tennisFormat = TennisFormat.BEST_OF_5
+      tennisSurface = TennisSurface.HARD, tennisFormat = TennisFormat.BEST_OF_5,
+      majorLegKey = MajorLegKey.TENNIS_S4
     ),
     Tournament(
       "t_${seasonYear}_w37_g", "Valhalla Major Championship", 37, SportType.GOLF, TourDivision.MENS,
       EventTier.MAJOR_SLAM, "v_valhalla", 6_500_000L, 2000,
-      golfFormat = GolfFormat.STROKE_PLAY, enableCut = true
+      golfFormat = GolfFormat.STROKE_PLAY, enableCut = true,
+      majorLegKey = MajorLegKey.GOLF_M4
     ),
     Tournament(
       "t_${seasonYear}_w38_g", "Continental Team Cup", 38, SportType.GOLF, TourDivision.COMBINED,

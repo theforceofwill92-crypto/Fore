@@ -257,7 +257,7 @@ object GameEngine {
         tvRating = telemetry.tvRating
       )
 
-      val (finishedTourney, updatedPlayers, headline, detail) = when (tourney.sport) {
+      val (finishedTourney, updatedPlayers, headline, detail, justCareerSlam) = when (tourney.sport) {
         SportType.GOLF -> {
           val out = GolfEngine.simulate(
             updatedTourneyBase,
@@ -266,11 +266,11 @@ object GameEngine {
             rng,
             golfBallRollback = working.isRuleEnacted(com.example.model.RuleId.GOLF_BALL_ROLLBACK)
           )
-          Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+          SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
         }
         SportType.TENNIS -> {
           val out = TennisEngine.simulate(updatedTourneyBase, working.players, venue, rng)
-          Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+          SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
         }
       }
 
@@ -300,6 +300,9 @@ object GameEngine {
         players = updatedPlayers,
         venues = updatedVenues
       )
+      if (finishedTourney.status == EventStatus.COMPLETE) {
+        working = attachChampionReveal(working, finishedTourney, justCareerSlam)
+      }
     }
 
     // 2. Unified Weekly Finances (Broadcast + Corporate Hospitality + Sponsors + Gate - Purses - Upkeep - Ops)
@@ -450,7 +453,8 @@ object GameEngine {
         withRenewals.copy(newsFeed = (renewalNews + withRenewals.newsFeed).take(40))
       } else withRenewals
       val withBidWar = SponsorEngine.generateSponsorBiddingWar(mergedRenewals, null, rng).first
-      val tickedMedia = BroadcastCrossoverEngine.tickSeasonMediaDeals(withBidWar)
+      val withPlaques = LegacyShowcaseEngine.ensurePlaquesHydrated(withBidWar)
+      val tickedMedia = BroadcastCrossoverEngine.tickSeasonMediaDeals(withPlaques)
       val (withMediaAuctions, mediaNews) = BroadcastCrossoverEngine.generateMediaAuctions(tickedMedia, rng)
       val (auditedRollover, auditLine) = SaveGuard.runSeasonIntegrityAudit(withMediaAuctions)
       val renewalHint = if (renewalNews.isNotEmpty()) " ${renewalNews.size} brand renewal(s) open!" else ""
@@ -523,21 +527,21 @@ object GameEngine {
     if (t.status == EventStatus.COMPLETE) return state to "Tournament already completed"
     val venue = state.venueById(t.venueId) ?: state.venues.first()
 
-    val (updatedTourney, updatedPlayers, headline, detail) = when (t.sport) {
+    val (updatedTourney, updatedPlayers, headline, detail, justCareerSlam) = when (t.sport) {
       SportType.GOLF -> {
         val rollback = state.isRuleEnacted(com.example.model.RuleId.GOLF_BALL_ROLLBACK)
         if (t.golfFormat == com.example.model.GolfFormat.MATCH_PLAY) {
           val out = GolfEngine.simulate(t, state.players, venue, rng, golfBallRollback = rollback)
-          Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+          SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
         } else {
           val nextRound = (t.currentRound + 1).coerceIn(1, 4)
           val out = GolfEngine.simulateGolfRound(t, state.players, venue, nextRound, rng, golfBallRollback = rollback)
-          Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+          SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
         }
       }
       SportType.TENNIS -> {
         val out = TennisEngine.simulateTennisRound(t, state.players, venue, rng)
-        Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+        SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
       }
     }
 
@@ -555,12 +559,16 @@ object GameEngine {
       detail = detail
     )
 
-    return state.copy(
+    val baseNext = state.copy(
       tournaments = updatedTournaments,
       players = rankedPlayers,
       newsFeed = (listOf(news) + state.newsFeed).take(40),
       lastSavedTimestamp = System.currentTimeMillis()
-    ) to headline
+    )
+    val nextWithReveal = if (updatedTourney.status == EventStatus.COMPLETE) {
+      attachChampionReveal(baseNext, updatedTourney, justCareerSlam)
+    } else baseNext
+    return nextWithReveal to headline
   }
 
   /**
@@ -585,25 +593,27 @@ object GameEngine {
       tvRating = telemetry.tvRating
     )
 
-    val (finishedTourney, updatedPlayers, headline, detail) = when (tourney.sport) {
+    val (finishedTourney, updatedPlayers, headline, detail, justCareerSlam) = when (tourney.sport) {
       SportType.GOLF -> {
         val rollback = state.isRuleEnacted(com.example.model.RuleId.GOLF_BALL_ROLLBACK)
         if (base.golfFormat == GolfFormat.MATCH_PLAY || base.currentRound == 0) {
           val out = GolfEngine.simulate(base, state.players, venue, rng, golfBallRollback = rollback)
-          Quad(out.updatedTournament, out.updatedPlayers, out.headline, out.detail)
+          SimResultBundle(out.updatedTournament, out.updatedPlayers, out.headline, out.detail, out.justCompletedCareerGrandSlam)
         } else {
           var liveT = base
           var livePlayers = state.players
           var lastHeadline = ""
           var lastDetail = ""
+          var completedSlam = false
           while (liveT.status != EventStatus.COMPLETE && liveT.currentRound < 4) {
             val out = GolfEngine.simulateGolfRound(liveT, livePlayers, venue, liveT.currentRound + 1, rng, golfBallRollback = rollback)
             liveT = out.updatedTournament
             livePlayers = out.updatedPlayers
             lastHeadline = out.headline
             lastDetail = out.detail
+            if (out.justCompletedCareerGrandSlam) completedSlam = true
           }
-          Quad(liveT, livePlayers, lastHeadline, lastDetail)
+          SimResultBundle(liveT, livePlayers, lastHeadline, lastDetail, completedSlam)
         }
       }
       SportType.TENNIS -> {
@@ -611,6 +621,7 @@ object GameEngine {
         var livePlayers = state.players
         var lastHeadline = ""
         var lastDetail = ""
+        var completedSlam = false
         var guard = 0
         while (liveT.status != EventStatus.COMPLETE && guard < 8) {
           val out = TennisEngine.simulateTennisRound(liveT, livePlayers, venue, rng)
@@ -618,9 +629,10 @@ object GameEngine {
           livePlayers = out.updatedPlayers
           lastHeadline = out.headline
           lastDetail = out.detail
+          if (out.justCompletedCareerGrandSlam) completedSlam = true
           guard++
         }
-        Quad(liveT, livePlayers, lastHeadline, lastDetail)
+        SimResultBundle(liveT, livePlayers, lastHeadline, lastDetail, completedSlam)
       }
     }
 
@@ -644,14 +656,18 @@ object GameEngine {
       detail = "$detail • TV ${telemetry.tvRating}M • Gate ${FinanceEngine.formatMoneyCompact(telemetry.gateRevenue)}"
     )
 
-    return state.copy(
+    val baseNext = state.copy(
       treasury = state.treasury + eventNet,
       tournaments = updatedTournaments,
       venues = updatedVenues,
       players = rankedPlayers,
       newsFeed = (listOf(news) + state.newsFeed).take(40),
       lastSavedTimestamp = System.currentTimeMillis()
-    ) to "${finishedTourney.name} Complete — Champ: ${finishedTourney.championName ?: "TBD"}"
+    )
+    val nextWithReveal = if (finishedTourney.status == EventStatus.COMPLETE) {
+      attachChampionReveal(baseNext, finishedTourney, justCareerSlam)
+    } else baseNext
+    return nextWithReveal to "${finishedTourney.name} Complete — Champ: ${finishedTourney.championName ?: "TBD"}"
   }
 
   /**
@@ -855,7 +871,22 @@ object GameEngine {
       lastSavedTimestamp = System.currentTimeMillis()
     )
     val finalCupState = if (out.isComplete) {
-      TeamCupEngine.recordTeamCupToLedger(postCupState, out.updatedTeamCup)
+      val withLedger = TeamCupEngine.recordTeamCupToLedger(postCupState, out.updatedTeamCup)
+      val winningSide = if (out.updatedTeamCup.blueScore >= out.updatedTeamCup.goldScore) {
+        com.example.model.TeamSide.BLUE_CREST
+      } else {
+        com.example.model.TeamSide.GOLD_SOVEREIGN
+      }
+      val scoreText = "${TeamCupEngine.formatPoints(out.updatedTeamCup.blueScore)}–${TeamCupEngine.formatPoints(out.updatedTeamCup.goldScore)}"
+      LegacyShowcaseEngine.createChampionReveal(
+        state = withLedger,
+        tournament = tournament,
+        championId = null,
+        winningScoreText = scoreText,
+        prizeMoney = tournament.purse,
+        winningSide = winningSide,
+        completedCareerGrandSlam = false
+      )
     } else postCupState
     return finalCupState to out.headline
   }
@@ -1314,7 +1345,8 @@ object GameEngine {
       headline = "${player.name} inducted into Gilded Tour Hall of Fame!",
       detail = "${player.majorsWon} Majors/Slams • ${player.weeksAtWorldNo1} weeks at #1 • Career ${FinanceEngine.formatMoneyCompact(player.careerEarnings)}"
     )
-    return state.copy(
+    val inductedPlayer = nextPlayers.firstOrNull { it.id == playerId } ?: player
+    val intermediate = state.copy(
       players = nextPlayers,
       hallOfFameIds = nextHofIds,
       hofNomineeIds = nextNominees,
@@ -1322,7 +1354,20 @@ object GameEngine {
       commissionerApproval = (state.commissionerApproval + 2).coerceAtMost(100),
       newsFeed = (listOf(news) + state.newsFeed).take(40),
       lastSavedTimestamp = System.currentTimeMillis()
-    ) to "Inducted ${player.name} into Hall of Fame!"
+    )
+    val plaque = LegacyShowcaseEngine.buildHallOfFamePlaque(intermediate, inductedPlayer)
+    val nextPlaques = intermediate.hallOfFamePlaques.filterNot { it.playerId == playerId } + plaque
+    return intermediate.copy(hallOfFamePlaques = nextPlaques) to "Inducted ${player.name} into Hall of Fame!"
+  }
+
+  fun clearPendingChampionReveal(state: GameState): GameState =
+    state.copy(pendingChampionReveal = null)
+
+  fun replayInductionCeremony(state: GameState, plaqueId: String): Pair<GameState, String> {
+    val plaque = state.hallOfFamePlaques.firstOrNull { it.id == plaqueId || it.playerId == plaqueId }
+      ?: return state to "Hall of Fame plaque not found"
+    val payload = LegacyShowcaseEngine.buildInductionReplayPayload(state, plaque)
+    return state.copy(pendingChampionReveal = payload) to "Replaying ${payload.winnerName}'s induction ceremony"
   }
 
   fun debugTriggerCrisis(state: GameState, decisionId: String): Pair<GameState, String> {
@@ -1412,7 +1457,49 @@ object GameEngine {
     return delta.coerceIn(-4, 3)
   }
 
+  private fun attachChampionReveal(
+    state: GameState,
+    finishedTourney: Tournament,
+    justCompletedCareerGrandSlam: Boolean
+  ): GameState {
+    val scoreText = when (finishedTourney.sport) {
+      SportType.GOLF -> {
+        if (finishedTourney.golfFormat == GolfFormat.MATCH_PLAY) {
+          "Match Play Champion"
+        } else {
+          val winnerRow = finishedTourney.golfLeaderboard.firstOrNull { it.playerId == finishedTourney.championId }
+            ?: finishedTourney.golfLeaderboard.minByOrNull { it.position }
+          winnerRow?.let { "${GolfEngine.formatToPar(it.toPar)} (${it.totalStrokes})" } ?: "Champion"
+        }
+      }
+      SportType.TENNIS -> {
+        val finalMatch = finishedTourney.tennisMatches.lastOrNull { it.isCompleted && it.roundLabel.equals("Final", ignoreCase = true) }
+          ?: finishedTourney.tennisMatches.lastOrNull { it.isCompleted }
+        finalMatch?.sets?.joinToString(" ") { it.formatted() }?.ifBlank { "Final Winner" } ?: "Final Winner"
+      }
+    }
+    val prizeMoney = when (finishedTourney.sport) {
+      SportType.GOLF -> GolfEngine.projectedPurseForPosition(finishedTourney.purse, 1)
+      SportType.TENNIS -> (finishedTourney.purse * 0.24).toLong()
+    }
+    return LegacyShowcaseEngine.createChampionReveal(
+      state = state,
+      tournament = finishedTourney,
+      championId = finishedTourney.championId,
+      winningScoreText = scoreText,
+      prizeMoney = prizeMoney,
+      winningSide = null,
+      completedCareerGrandSlam = justCompletedCareerGrandSlam
+    )
+  }
+
   private fun signed(value: Int): String = if (value >= 0) "+$value" else "$value"
 
-  private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+  private data class SimResultBundle<A, B, C, D>(
+    val a: A,
+    val b: B,
+    val c: C,
+    val d: D,
+    val justCareerSlam: Boolean
+  )
 }

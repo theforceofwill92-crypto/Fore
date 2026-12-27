@@ -102,6 +102,7 @@ import com.example.ui.components.PlayerDetailDialog
 import com.example.ui.components.SeasonRecapDialog
 import com.example.ui.components.SetupModal
 import com.example.ui.components.TournamentDetailDialog
+import com.example.ui.components.TrophyRevealModal
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FinanceScreen
 import com.example.ui.screens.GovernanceView
@@ -397,6 +398,7 @@ fun GildedTourApp(viewModel: GameViewModel = viewModel()) {
       }
       PlayerDetailDialog(
         player = player,
+        tournaments = state.tournaments,
         endorsedBrands = state.brandForPlayer(player.id),
         activeTourDealBrandIds = activeTourBrands,
         topPartnerSummary = topPartner,
@@ -471,6 +473,13 @@ fun GildedTourApp(viewModel: GameViewModel = viewModel()) {
       onRunIntegrityAudit = { viewModel.runIntegrityAudit() },
       onOpenSetupModal = { viewModel.setSetupModalVisible(true) },
       onDismiss = { viewModel.setCommandPaletteVisible(false) }
+    )
+  }
+
+  state.pendingChampionReveal?.let { revealPayload ->
+    TrophyRevealModal(
+      payload = revealPayload,
+      onDismiss = { viewModel.clearPendingChampionReveal() }
     )
   }
 }
@@ -601,6 +610,7 @@ private fun ScreenRouter(
       slots = ui.saveSlots,
       onOpenPlayer = { viewModel.openPlayer(it) },
       onVoteHallOfFame = { pid, induct -> viewModel.voteHallOfFame(pid, induct) },
+      onReplayInduction = { plaqueId -> viewModel.replayInductionCeremony(plaqueId) },
       onOpenDebugDrawer = onOpenDebugDrawer,
       onSaveToSlot = { viewModel.saveToSlot(it) },
       onLoadFromSlot = { viewModel.loadFromSlot(it) },

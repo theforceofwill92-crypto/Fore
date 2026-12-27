@@ -225,10 +225,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
     when {
       shouldOpenCrisis -> soundEngine.playCrisisChime()
-      newlyCompletedMajor -> soundEngine.playChampionChord()
+      newlyCompletedMajor || next.pendingChampionReveal != null -> soundEngine.playChampionChord()
       else -> soundEngine.playPointTick()
     }
     commitState(next, msg)
+  }
+
+  fun clearPendingChampionReveal() {
+    val current = _uiState.value.gameState
+    if (current.pendingChampionReveal != null) {
+      commitState(GameEngine.clearPendingChampionReveal(current))
+    }
+  }
+
+  fun replayInductionCeremony(plaqueId: String) {
+    val current = _uiState.value.gameState
+    val (next, msg) = GameEngine.replayInductionCeremony(current, plaqueId)
+    if (next !== current) {
+      soundEngine.playChampionChord()
+      commitState(next, msg, skipDiskWrite = true)
+    } else {
+      notify(msg)
+    }
   }
 
   fun applySeasonBroadcastRenewal(offer: com.example.model.SeasonBroadcastOffer) {
@@ -289,7 +307,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val (next, msg) = GameEngine.simTeamCupDay(current, tournamentId)
     val event = next.tournaments.firstOrNull { it.id == tournamentId }
     when {
-      event?.status == EventStatus.COMPLETE -> soundEngine.playChampionChord()
+      event?.status == EventStatus.COMPLETE || next.pendingChampionReveal != null -> soundEngine.playChampionChord()
       event?.sport == SportType.GOLF -> soundEngine.playGolfPuttClink()
       event?.sport == SportType.TENNIS -> soundEngine.playTennisPop()
       else -> soundEngine.playPointTick()
@@ -496,7 +514,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
       val after = next.tournaments.firstOrNull { it.id == tournamentId }
       val justCompleted = after?.status == EventStatus.COMPLETE
       when {
-        justCompleted && after?.tier == EventTier.MAJOR_SLAM -> soundEngine.playChampionChord()
+        (justCompleted && after?.tier == EventTier.MAJOR_SLAM) || next.pendingChampionReveal != null -> soundEngine.playChampionChord()
         after?.sport == SportType.GOLF -> soundEngine.playGolfPuttClink()
         after?.sport == SportType.TENNIS -> soundEngine.playTennisPop()
         else -> soundEngine.playPointTick()
@@ -513,7 +531,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     if (next !== current) {
       val after = next.tournaments.firstOrNull { it.id == tournamentId }
       when {
-        after?.tier == EventTier.MAJOR_SLAM -> soundEngine.playChampionChord()
+        after?.tier == EventTier.MAJOR_SLAM || next.pendingChampionReveal != null -> soundEngine.playChampionChord()
         after?.sport == SportType.GOLF -> soundEngine.playGolfPuttClink()
         after?.sport == SportType.TENNIS -> soundEngine.playTennisPop()
         else -> soundEngine.playPointTick()
